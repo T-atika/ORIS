@@ -4,11 +4,39 @@
 
 {% block content %}
     <h2>Мои плейлисты</h2>
+    {% if session.get('user_id') %}
+    <form method="GET" action="{{ url_for('index') }}" style="margin-bottom: 24px; display: flex; gap: 8px; align-items: center; background: none; border: none; padding: 0; box-shadow: none;">
+        <input
+            type="text"
+            name="q"
+            placeholder="Поиск"
+            value="{{ search|default('', true) }}"
+            style="flex: 1; min-width: 200px; padding: 10px 14px; border: 2px solid #FFE4E9; border-radius: 6px; font-size: 14px; font-family: inherit;"
+        >
 
+        <select name="genre" style="padding: 10px 14px; border: 2px solid #FFE4E9; border-radius: 6px; font-size: 14px; font-family: inherit;">
+            <option value="">Все жанры</option>
+            {% for g in genres %}
+                <option value="{{ g.genre }}" {% if genre_filter == g.genre %}selected{% endif %}>{{ g.genre }}</option>
+            {% endfor %}
+        </select>
+
+        <select name="sort" style="padding: 10px 14px; border: 2px solid #FFE4E9; border-radius: 6px; font-size: 14px; font-family: inherit;">
+            <option value="title_asc" {% if sort_by == 'title_asc' %}selected{% endif %}>А-Я</option>
+            <option value="title_desc" {% if sort_by == 'title_desc' %}selected{% endif %}>Я-А</option>
+        </select>
+
+        <button type="submit" class="btn" style="padding: 10px 20px; background-color: #FF3366; color: white; border-radius: 6px; font-weight: 600;">Применить</button>
+
+        {% if search or genre_filter or sort_by != 'title_asc' %}
+        <a href="{{ url_for('index') }}" class="btn" style="padding: 10px 20px; background-color: #fff; color: #FF3366; border: 2px solid #FF3366; border-radius: 6px; font-weight: 600; text-decoration: none;">Сбросить</a>
+        {% endif %}
+    </form>
+    {% endif %}
     {% if playlists %}
-        <ul>
+        <ul style="list-style: none; padding: 0;">
             {% for playlist in playlists %}
-                <li>
+                <li class="card" style="margin-bottom: 12px;">
                     <strong>{{ playlist.title }}</strong>
                     ({{ playlist.genre }}) — {{ playlist.track_count }} треков.
                     <br>
@@ -17,6 +45,14 @@
             {% endfor %}
         </ul>
     {% else %}
-        <p>Пока нет ни одного плейлиста.</p>
+        <div class="empty-state">
+            <p>Пока нет ни одного плейлиста.</p>
+            {% if session.get('user_id') %}
+                <p><a href="{{ url_for('add_playlist') }}" class="btn">Создать первый плейлист</a></p>
+            {% else %}
+                <p><a href="{{ url_for('login') }}" class="btn">Войдите, чтобы создавать плейлисты</a></p>
+            {% endif %}
+        </div>
     {% endif %}
+
 {% endblock %}

@@ -131,22 +131,50 @@ def index():
     db = get_db()
     user_id = session.get("user_id")
 
+    sort_by = request.args.get("sort", "date_desc")
+    all_sorts = {
+        "title_asc": "title ASC",
+        "title_desc": "title DESC",
+    }
+
+    search = request.args.get("q", "").strip()
+    order_clause = all_sorts.get(sort_by, "title ASC")
+    genre_filter = request.args.get("genre", "").strip()
+
+    playlists = []
+    genres = []
+
     if user_id:
-        playlists = db.execute(
-            "SELECT * FROM playlists WHERE user_id = ? ORDER BY id",
+        genres = db.execute(
+            "SELECT DISTINCT genre FROM playlists WHERE user_id = ? ORDER BY genre",
             (user_id,)
         ).fetchall()
-    else:
-        playlists = []
+
+        query = "SELECT * FROM playlists WHERE user_id = ?"
+        params = [user_id]
+
+        if search:
+            pattern = f"%{search}%"
+            query += " AND (title LIKE ? OR genre LIKE ? OR description LIKE ?)"
+            params.extend([pattern, pattern, pattern])
+
+        if genre_filter:
+            query += " AND genre = ?"
+            params.append(genre_filter)
+
+        query += f" ORDER BY {order_clause}"
+
+        playlists = db.execute(query, params).fetchall()
 
     db.close()
-    return render_template("index.html", playlists=playlists)
+    return render_template("index.html", playlists=playlists, genres=genres, search=search, sort_by=sort_by, genre_filter=genre_filter,)
 
 
 @app.route("/playlists/<int:playlist_id>")
-def detail(playlist_id):
+@login_required
+def detail(user, playlist_id):
     db = get_db()
-    playlist = db.execute("SELECT * FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+    playlist = db.execute("SELECT * FROM playlists WHERE id = ? AND user_id = ?", (playlist_id, user["id"])).fetchone()
 
     if not playlist:
         db.close()
@@ -211,13 +239,13 @@ def add_playlist(user):
 
 @app.route("/playlists/<int:playlist_id>/edit", methods=["GET", "POST"])
 @login_required
-def edit_playlist(user, playlist_id):  # ← user ПЕРВЫЙ
+def edit_playlist(user, playlist_id):
     db = get_db()
-    playlist = db.execute("SELECT * FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+    playlist = db.execute("SELECT * FROM playlists WHERE id = ? AND user_id = ?", (playlist_id, user["id"],)).fetchone()
 
-    if not playlist or playlist["user_id"] != user["id"]:
+    if not playlist:
         db.close()
-        return "Доступ запрещен или плейлист не найден", 403
+        return "Плейлист не найден", 404
 
     if request.method == "POST":
         title = request.form.get("title", "").strip()
@@ -264,11 +292,11 @@ def edit_playlist(user, playlist_id):  # ← user ПЕРВЫЙ
 @login_required
 def delete_playlist(user, playlist_id):
     db = get_db()
-    playlist = db.execute("SELECT id, user_id FROM playlists WHERE id = ?", (playlist_id,)).fetchone()
+    playlist = db.execute("SELECT id, user_id FROM playlists WHERE id = ? AND user_id = ?", (playlist_id, user["id"],)).fetchone()
 
-    if not playlist or playlist["user_id"] != user["id"]:
+    if not playlist:
         db.close()
-        return "Доступ запрещен или плейлист не найден", 403
+        return "Плейлист не найден", 404
 
     db.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
     db.commit()
@@ -283,13 +311,12 @@ def add_track(user, playlist_id):
     db = get_db()
 
     playlist = db.execute(
-        "SELECT id, user_id, track_count FROM playlists WHERE id = ?",
-        (playlist_id,)
-    ).fetchone()
+        "SELECT id, user_id, track_count FROM playlists WHERE id = ? AND user_id = ?",
+        (playlist_id, user["id"])).fetchone()
 
-    if not playlist or playlist["user_id"] != user["id"]:
+    if not playlist:
         db.close()
-        return "Доступ запрещен или плейлист не найден", 403
+        return "Плейлист не найден", 404
 
     track_title = request.form.get("track_title", "").strip()
     track_artist = request.form.get("track_artist", "").strip()
