@@ -4,6 +4,14 @@ import os
 from functools import wraps
 from werkzeug.security import generate_password_hash, check_password_hash
 
+from utils import (
+    validate_title,
+    validate_genre,
+    validate_created_at,
+    validate_password,
+    validate_passwords_match,
+)
+
 app = Flask(__name__)
 
 app.secret_key = "super_secret_key_for_playlist_maker"
@@ -49,10 +57,12 @@ def register():
 
         if not username:
             errors.append("Логин обязателен")
-        if not password:
-            errors.append("Пароль обязателен")
-        if password != password_confirm:
-            errors.append("Пароли не совпадают")
+        password_error = validate_password(password)
+        if password_error:
+            errors.append(password_error)
+        match_error = validate_passwords_match(password, password_confirm)
+        if match_error:
+            errors.append(match_error)
 
         if errors:
             return render_template(
@@ -204,12 +214,15 @@ def add_playlist(user):
 
         errors = []
 
-        if not title:
-            errors.append("Название плейлиста обязательно")
-        if not genre:
-            errors.append("Жанр обязателен")
-        if not created_at:
-            errors.append("Дата создания обязательна")
+        title_error = validate_title(title)
+        if title_error:
+            errors.append(title_error)
+        genre_error = validate_genre(genre)
+        if genre_error:
+            errors.append(genre_error)
+        date_error = validate_created_at(created_at)
+        if date_error:
+            errors.append(date_error)
 
         track_count = 0
 
